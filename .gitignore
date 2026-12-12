@@ -1,0 +1,8 @@
+data/extracts/*
+!data/extracts/.gitkeep
+.venv/
+__pycache__/
+*.pyc
+*.parquet
+.ipynb_checkpoints/
+.pytest_cache/
