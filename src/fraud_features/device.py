@@ -19,3 +19,27 @@ def new_device_logins_7d(
     out = customers.merge(agg, on="customer_id", how="left")
     out["new_device_logins_7d"] = out["new_device_logins_7d"].fillna(0).astype(int)
     return out
+
+
+def new_device_payout_change_flag(
+    device_logins: pd.DataFrame,
+    payout_changes: pd.DataFrame,
+    window: pd.Timedelta = pd.Timedelta(hours=1),
+) -> pd.DataFrame:
+    """Flag customers whose payout account was changed from a device within `window`
+    after that same device's new-device login (account-takeover pattern)."""
+    cols = ["customer_id", "new_device_payout_change"]
+    if device_logins.empty and payout_changes.empty:
+        return pd.DataFrame(columns=cols)
+    logins = device_logins.copy()
+    logins["login_ts"] = pd.to_datetime(logins["login_ts"], utc=True)
+    logins = logins[logins["is_new_device"].fillna(False).astype(bool)]
+    changes = payout_changes.copy()
+    changes["change_ts"] = pd.to_datetime(changes["change_ts"], utc=True)
+    pairs = changes.merge(logins, on=["customer_id", "device_id"], how="inner")
+    gap = pairs["change_ts"] - pairs["login_ts"]
+    hits = pairs[(gap >= pd.Timedelta(0)) & (gap <= window)]
+    ids = set(device_logins["customer_id"]) | set(payout_changes["customer_id"])
+    out = pd.DataFrame({"customer_id": sorted(ids)})
+    out["new_device_payout_change"] = out["customer_id"].isin(set(hits["customer_id"]))
+    return out
